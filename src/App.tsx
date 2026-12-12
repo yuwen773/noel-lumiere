@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MousePointer2 } from 'lucide-react';
 import { BottomDock } from './components/BottomDock';
-import { ChristmasTreeScene, ChristmasTreeSceneHandle } from './components/ChristmasTreeScene';
+import type { ChristmasTreeSceneHandle } from './components/ChristmasTreeScene';
 import { GestureGuideModal } from './components/GestureGuideModal';
 import { TopBar } from './components/TopBar';
 import { WishDetailOverlay } from './components/WishDetailOverlay';
@@ -21,12 +21,33 @@ import {
 import type { HandGestureTracker } from './utils/handTracker';
 import { soundscape } from './utils/soundscape';
 
+const ChristmasTreeScene = lazy(() =>
+  import('./components/ChristmasTreeScene').then((module) => ({ default: module.ChristmasTreeScene })),
+);
+
 const PosterStudioModal = lazy(() =>
   import('./components/PosterStudioModal').then((module) => ({ default: module.PosterStudioModal })),
 );
 
 const MOOD_ORDER: MoodPreset[] = ['daiqing_moon', 'osmanthus_glow', 'cinnabar_snow'];
 const GESTURE_GUIDE_KEY = 'noel_lumiere_gesture_guide_seen_v1';
+
+function ChristmasTreeLoading() {
+  return (
+    <div
+      role="status"
+      aria-label="正在加载三维圣诞树"
+      className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+    >
+      <div className="relative flex h-20 w-20 items-center justify-center">
+        <span className="absolute inset-0 animate-ping rounded-full border border-[#C9A86A]/20" />
+        <span className="h-12 w-12 rotate-45 border border-[#C9A86A]/55 bg-[#C9A86A]/10 shadow-[0_0_36px_rgba(201,168,106,0.18)]" />
+      </div>
+      <p className="mt-6 font-serif-cn text-sm tracking-[0.24em] text-[#E6D2A9]">正在点亮黛青雪夜</p>
+      <p className="mt-2 text-[11px] tracking-[0.08em] text-[#A6B4CC]/75">首次加载三维场景，请稍候</p>
+    </div>
+  );
+}
 
 function PosterStudioLoading({ open }: { open: boolean }) {
   if (!open) return null;
@@ -75,9 +96,11 @@ export default function App() {
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
   const [gestureGuideOpen, setGestureGuideOpen] = useState(false);
+  const [trackerPreparation, setTrackerPreparation] = useState<'idle' | 'preparing' | 'ready' | 'error'>('idle');
   const [activeGesture, setActiveGesture] = useState<GestureType>('none');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [sceneShouldLoad, setSceneShouldLoad] = useState(false);
 
   const sceneRef = useRef<ChristmasTreeSceneHandle | null>(null);
   const trackerRef = useRef<HandGestureTracker | null>(null);
@@ -111,6 +134,17 @@ export default function App() {
   }, [settings]);
 
   useEffect(() => {
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => setSceneShouldLoad(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       soundscape.dispose();
       trackerRef.current?.dispose();
@@ -119,6 +153,30 @@ export default function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!gestureGuideOpen || trackerRef.current) return;
+
+    let cancelled = false;
+    setTrackerPreparation('preparing');
+    void import('./utils/handTracker')
+      .then(({ HandGestureTracker: Tracker }) => {
+        if (cancelled) return;
+        const tracker = new Tracker();
+        trackerRef.current = tracker;
+        return tracker.prepare();
+      })
+      .then(() => {
+        if (!cancelled) setTrackerPreparation('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setTrackerPreparation('error');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gestureGuideOpen]);
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -348,19 +406,25 @@ export default function App() {
           animate={{ opacity: 1 }}
           transition={{ duration: reduceMotion ? 0 : 1.1, ease: 'easeOut' }}
         >
-          <ChristmasTreeScene
-            ref={sceneRef}
-            morphMode={morphMode}
-            mood={settings.mood}
-            snowEnabled={settings.snowEnabled}
-            autoRotate={autoRotate}
-            reducedMotion={Boolean(reduceMotion)}
-            wishes={wishes}
-            activeWishId={activeWishId}
-            gestureRef={gestureRef}
-            onSelectWish={handleSelectWish}
-            onWebglError={handleWebglError}
-          />
+          {sceneShouldLoad ? (
+            <Suspense fallback={<ChristmasTreeLoading />}>
+              <ChristmasTreeScene
+                ref={sceneRef}
+                morphMode={morphMode}
+                mood={settings.mood}
+                snowEnabled={settings.snowEnabled}
+                autoRotate={autoRotate}
+                reducedMotion={Boolean(reduceMotion)}
+                wishes={wishes}
+                activeWishId={activeWishId}
+                gestureRef={gestureRef}
+                onSelectWish={handleSelectWish}
+                onWebglError={handleWebglError}
+              />
+            </Suspense>
+          ) : (
+            <ChristmasTreeLoading />
+          )}
         </motion.div>
       ) : (
         <div className="fixed inset-0 flex flex-col items-center justify-center p-8 text-center">
@@ -460,6 +524,7 @@ export default function App() {
       {/* First-run camera permission and gesture guide */}
       <GestureGuideModal
         open={gestureGuideOpen}
+        preparation={trackerPreparation}
         onClose={() => setGestureGuideOpen(false)}
         onStart={() => void handleStartCamera()}
       />

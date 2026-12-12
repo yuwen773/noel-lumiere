@@ -1,7 +1,7 @@
 import { FilesetResolver, HandLandmarker, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { GestureTelemetry, GestureType } from '../types';
 
-const WASM_CDN_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm';
+const WASM_CDN_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
 const HAND_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
@@ -64,6 +64,7 @@ export interface HandTrackerCallbacks {
 
 export class HandGestureTracker {
   private landmarker: HandLandmarker | null = null;
+  private initialization: Promise<HandLandmarker> | null = null;
   private stream: MediaStream | null = null;
   private videoEl: HTMLVideoElement | null = null;
   private canvasEl: HTMLCanvasElement | null = null;
@@ -75,6 +76,51 @@ export class HandGestureTracker {
   private pendingGesture: GestureType = 'none';
   private pendingSince = 0;
   private stableGesture: GestureType = 'none';
+
+  public prepare(): Promise<void> {
+    return this.ensureLandmarker().then(() => undefined);
+  }
+
+  private ensureLandmarker(): Promise<HandLandmarker> {
+    if (this.landmarker) return Promise.resolve(this.landmarker);
+    if (!this.initialization) {
+      this.initialization = this.createLandmarker().catch((error) => {
+        this.initialization = null;
+        throw error;
+      });
+    }
+    return this.initialization;
+  }
+
+  private async createLandmarker(): Promise<HandLandmarker> {
+    const options = {
+      runningMode: 'VIDEO' as const,
+      numHands: 1,
+      minHandDetectionConfidence: 0.55,
+      minHandPresenceConfidence: 0.55,
+      minTrackingConfidence: 0.5,
+    };
+
+    try {
+      const vision = await FilesetResolver.forVisionTasks(WASM_CDN_URL);
+      return await HandLandmarker.createFromOptions(vision, {
+        ...options,
+        baseOptions: {
+          modelAssetPath: HAND_MODEL_URL,
+          delegate: 'GPU',
+        },
+      });
+    } catch {
+      const vision = await FilesetResolver.forVisionTasks(WASM_CDN_URL);
+      return HandLandmarker.createFromOptions(vision, {
+        ...options,
+        baseOptions: {
+          modelAssetPath: HAND_MODEL_URL,
+          delegate: 'CPU',
+        },
+      });
+    }
+  }
 
   public async start(
     videoEl: HTMLVideoElement,
@@ -103,37 +149,11 @@ export class HandGestureTracker {
     }
 
     try {
-      if (!this.landmarker) {
-        const vision = await FilesetResolver.forVisionTasks(WASM_CDN_URL);
-        this.landmarker = await HandLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: HAND_MODEL_URL,
-            delegate: 'GPU',
-          },
-          runningMode: 'VIDEO',
-          numHands: 1,
-          minHandDetectionConfidence: 0.55,
-          minHandPresenceConfidence: 0.55,
-          minTrackingConfidence: 0.5,
-        });
-      }
+      this.landmarker = await this.ensureLandmarker();
     } catch {
-      // Fallback to CPU delegate if GPU delegate fails in headless/restricted WebGL
-      try {
-        const vision = await FilesetResolver.forVisionTasks(WASM_CDN_URL);
-        this.landmarker = await HandLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: HAND_MODEL_URL,
-            delegate: 'CPU',
-          },
-          runningMode: 'VIDEO',
-          numHands: 1,
-        });
-      } catch {
-        callbacks.onError('手势模型加载失败，已自动切换为鼠标与触控操作模式。');
-        this.stop();
-        return false;
-      }
+      callbacks.onError('手势模型加载失败，已自动切换为鼠标与触控操作模式。');
+      this.stop();
+      return false;
     }
 
     this.running = true;

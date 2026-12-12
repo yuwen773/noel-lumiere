@@ -1,8 +1,9 @@
-import { Camera, Hand, Move, ScanLine, ShieldCheck } from 'lucide-react';
+import { Camera, Hand, LoaderCircle, Move, ScanLine, ShieldCheck } from 'lucide-react';
 import { ModalShell } from './ModalShell';
 
 interface GestureGuideModalProps {
   open: boolean;
+  preparation: 'idle' | 'preparing' | 'ready' | 'error';
   onClose: () => void;
   onStart: () => void;
 }
@@ -25,7 +26,7 @@ const GESTURES = [
   },
 ];
 
-export function GestureGuideModal({ open, onClose, onStart }: GestureGuideModalProps) {
+export function GestureGuideModal({ open, preparation, onClose, onStart }: GestureGuideModalProps) {
   return (
     <ModalShell
       open={open}
@@ -51,6 +52,22 @@ export function GestureGuideModal({ open, onClose, onStart }: GestureGuideModalP
       <div className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-[#A6B4CC]">
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C9A86A]" strokeWidth={1.6} />
         <p>画面仅在你的浏览器中用于手势识别，不会上传或保存摄像头内容。</p>
+      </div>
+
+      <div role="status" className="mt-3 flex items-center gap-2 text-[11px] text-[#C9A86A]">
+        {preparation === 'preparing' || preparation === 'idle' ? (
+          <>
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin" strokeWidth={1.6} />
+            正在准备手势模型，可先阅读上方说明…
+          </>
+        ) : preparation === 'ready' ? (
+          <>
+            <span className="h-1.5 w-1.5 rounded-full bg-[#C9A86A]" />
+            手势资源已就绪
+          </>
+        ) : (
+          <>模型准备失败，开启时将自动重试；您仍可使用触控操作。</>
+        )}
       </div>
 
       <div className="mt-6 flex justify-end">
