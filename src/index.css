@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+:root {
+  --bg-top: #12211f;
+  --bg-bottom: #0a1512;
+  --surface: rgba(10, 21, 18, 0.88);
+  --surface-solid: #0c1916;
+  --border-gold: rgba(201, 168, 106, 0.2);
+  --border-gold-strong: rgba(201, 168, 106, 0.45);
+  --gold-foil: #c9a86a;
+  --starlight: #fff1cc;
+  --cinnabar: #b03a2e;
+  --text-primary: #f4f1ea;
+  --text-secondary: #a6b4cc;
+  --snow-cyan: #dce8e6;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 28%, var(--bg-top) 0%, var(--bg-bottom) 78%);
+  color: var(--text-primary);
+  font-family: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-display {
+  font-family: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
+}
+
+.font-serif-cn {
+  font-family: "Noto Serif SC", "Cormorant Garamond", serif;
+}
+
+.font-calligraphy {
+  font-family: "Ma Shan Zheng", "Noto Serif SC", serif;
+}
+
+.font-mono-nums {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* Subtle custom scrollbar for drawers & modals */
+.custom-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(10, 21, 18, 0.4);
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(201, 168, 106, 0.28);
+  border-radius: 2px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 168, 106, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

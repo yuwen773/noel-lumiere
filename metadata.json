@@ -1,0 +1,6 @@
+{
+  "name": "Noël Lumière",
+  "description": "黛青东方雪夜与金榜题名主题 3D 手势交互圣诞树，支持摄像头隔空操控、竖排宣纸许愿签、古筝风铃声景与东方留白竖版电子贺卡导出。",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
