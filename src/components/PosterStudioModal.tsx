@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Check, Copy, Download, X } from 'lucide-react';
+import { Camera, Check, Copy, Download } from 'lucide-react';
 import { PosterTheme } from '../types';
 import { drawCinnabarSeal } from '../utils/textures';
+import { ModalShell } from './ModalShell';
 
 interface PosterStudioModalProps {
   open: boolean;
@@ -257,14 +258,6 @@ export function PosterStudioModal({
     drawCinnabarSeal(ctx, textX + sigWidth + 32, sigY - 8, 60, sealText.trim() || '折桂', false);
   }, [theme, mainTitle, recipient, blessing, signature, sealText, snapshotDataUrl]);
 
-  useEffect(() => {
-    if (open) {
-      void renderPosterCanvas();
-    }
-  }, [open, renderPosterCanvas]);
-
-  if (!open) return null;
-
   const handleDownload = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -275,7 +268,7 @@ export function PosterStudioModal({
   };
 
   const handleCopyText = async () => {
-    const copyStr = `${recipient}：\n${blessing}\n—— ${signature} · ${mainTitle}`;
+    const copyStr = `${recipient}：\n${blessing}\n- ${signature} · ${mainTitle}`;
     try {
       await navigator.clipboard.writeText(copyStr);
       setCopied(true);
@@ -285,39 +278,20 @@ export function PosterStudioModal({
     }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#060E0C]/80"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="定制东方竖版圣诞贺卡海报"
-        className="w-full max-w-[900px] max-h-[92vh] overflow-y-auto custom-scroll bg-[#0A1512] border border-[#C9A86A]/25 p-6 sm:p-7 shadow-[0_24px_72px_rgba(0,0,0,0.7)]"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[#C9A86A]/20">
-          <div>
-            <h2 className="font-display font-light text-xl tracking-[0.2em] text-[#F4F1EA]">
-              定制东方竖版贺卡海报
-            </h2>
-            <p className="mt-1 text-xs text-[#A6B4CC]">
-              实时定格黛青雪夜 3D 圣诞树，大留白竖版构图，朱砂方印落款导出高清 PNG。
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭贺卡工作室"
-            className="p-1.5 text-[#A6B4CC] hover:text-[#F4F1EA] transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+  useEffect(() => {
+    if (open) {
+      void renderPosterCanvas();
+    }
+  }, [open, renderPosterCanvas]);
 
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      title="定制东方竖版贺卡海报"
+      description="实时定格黛青雪夜 3D 圣诞树，大留白竖版构图，朱砂方印落款导出高清 PNG。"
+      className="max-w-[900px]"
+    >
         <div className="mt-6 grid grid-cols-1 md:grid-cols-[310px_1fr] gap-7 items-start">
           {/* Left: Vertical Oriental Poster Live Preview */}
           <div className="flex flex-col items-center">
@@ -473,7 +447,6 @@ export function PosterStudioModal({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

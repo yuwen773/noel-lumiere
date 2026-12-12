@@ -290,9 +290,9 @@ export function createImperialScrollTexture(maxAnisotropy = 8): THREE.CanvasText
     ctx.fillText(ch, 2, 2);
     ctx.restore();
 
-    ctx.fillStyle = '#121715';
+    ctx.fillStyle = '#29332D';
     ctx.fillText(ch, 0, 0);
-    ctx.fillStyle = 'rgba(18, 23, 21, 0.85)';
+    ctx.fillStyle = 'rgba(41, 51, 45, 0.85)';
     ctx.fillText(ch, 1.5, 0.8);
 
     ctx.strokeStyle = 'rgba(222, 207, 169, 0.16)';
@@ -358,8 +358,8 @@ export function createWishSlipTexture(wish: WishCard, maxAnisotropy = 8): THREE.
         : {
             bgTop: '#DFD8C8',
             bgBottom: '#D2C9B6',
-            text: '#141C19',
-            subText: 'rgba(20, 28, 25, 0.72)',
+            text: '#2A3530',
+            subText: 'rgba(42, 53, 48, 0.78)',
             fiber: '#7E7462',
             border: '#B89758',
             invertedSeal: false,
@@ -399,7 +399,7 @@ export function createWishSlipTexture(wish: WishCard, maxAnisotropy = 8): THREE.
   // Top Brush Calligraphy Header (+20% enlarged: 82px Ma Shan Zheng)
   const headerWord = (wish.sealText || '嘉愿').slice(0, 2);
   ctx.save();
-  ctx.fillStyle = wish.style === 'xuan_cinnabar' ? '#121916' : '#EDE6D8';
+  ctx.fillStyle = wish.style === 'xuan_cinnabar' ? '#29332D' : '#EDE6D8';
   ctx.font = '400 84px "Ma Shan Zheng", "Noto Serif SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

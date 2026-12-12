@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts/fonts.css";
 
 :root {
   --bg-top: #12211f;
@@ -25,7 +26,7 @@ body,
   overflow: hidden;
   background: radial-gradient(circle at 50% 28%, var(--bg-top) 0%, var(--bg-bottom) 78%);
   color: var(--text-primary);
-  font-family: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .font-display {
@@ -48,6 +49,27 @@ body,
 .writing-vertical {
   writing-mode: vertical-rl;
   text-orientation: upright;
+}
+
+.stage-vignette {
+  background:
+    linear-gradient(180deg, rgba(4, 10, 8, 0.32) 0%, transparent 22%, transparent 70%, rgba(4, 10, 8, 0.48) 100%),
+    radial-gradient(ellipse at 50% 46%, transparent 38%, rgba(4, 10, 8, 0.28) 100%);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold-foil);
+  outline-offset: 3px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-offset: 1px;
 }
 
 /* Subtle custom scrollbar for drawers & modals */

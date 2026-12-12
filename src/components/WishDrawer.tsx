@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
 import { WishCard, WishSlipStyle } from '../types';
+import { ModalShell } from './ModalShell';
 
 interface WishDrawerProps {
   open: boolean;
@@ -22,8 +22,6 @@ export function WishDrawer({ open, onClose, onAddWish }: WishDrawerProps) {
   const [sealText, setSealText] = useState('金榜');
   const [style, setStyle] = useState<WishSlipStyle>('xuan_cinnabar');
   const [error, setError] = useState('');
-
-  if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,38 +46,12 @@ export function WishDrawer({ open, onClose, onAddWish }: WishDrawerProps) {
   const previewText = message.trim() || '愿冬夜伏案终得回响，来年春风得意，金榜题名。';
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#060E0C]/75"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      title="题写宣纸许愿签"
+      description="落笔成签，即刻悬于黛青圣诞树枝梢，并保存在本地浏览器。"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="悬挂宣纸许愿签"
-        className="w-full max-w-[660px] bg-[#0A1512] border border-[#C9A86A]/25 p-6 sm:p-8 shadow-[0_24px_64px_rgba(0,0,0,0.65)]"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[#C9A86A]/20">
-          <div>
-            <h2 className="font-display font-light text-xl tracking-[0.2em] text-[#F4F1EA]">
-              题写宣纸许愿签
-            </h2>
-            <p className="mt-1 text-xs text-[#A6B4CC]">
-              落笔成签，即刻悬于黛青圣诞树枝梢，并保存在本地浏览器。
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭窗口"
-            className="p-1.5 text-[#A6B4CC] hover:text-[#F4F1EA] transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
         <div className="mt-6 grid grid-cols-1 md:grid-cols-[1fr_190px] gap-6 items-start">
           {/* Left Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -226,7 +198,6 @@ export function WishDrawer({ open, onClose, onAddWish }: WishDrawerProps) {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

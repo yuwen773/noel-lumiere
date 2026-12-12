@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
 import { IMPERIAL_SCROLL_DETAIL } from '../data/defaults';
 import { IMPERIAL_SCROLL_ID, WishCard } from '../types';
@@ -17,6 +18,8 @@ export function WishDetailOverlay({
   onSelectWish,
   onDeleteWish,
 }: WishDetailOverlayProps) {
+  const reduceMotion = useReducedMotion();
+
   if (!activeWishId) return null;
 
   const isScroll = activeWishId === IMPERIAL_SCROLL_ID;
@@ -43,10 +46,13 @@ export function WishDetailOverlay({
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center sm:justify-end p-4 sm:pr-10 pointer-events-none">
-      <article
+      <motion.article
         role="dialog"
         aria-label={isScroll ? '金榜题名卷轴赏析' : '宣纸许愿签详情'}
-        className={`pointer-events-auto relative w-full max-w-[340px] border p-6 shadow-[0_24px_64px_rgba(0,0,0,0.6)] transition-all duration-200 ${paperClasses}`}
+        initial={reduceMotion ? false : { opacity: 0, x: 24, y: 8 }}
+        animate={{ opacity: 1, x: 0, y: 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.16, 1, 0.3, 1] }}
+        className={`pointer-events-auto relative w-full max-w-[340px] border p-6 shadow-[0_24px_64px_rgba(0,0,0,0.6)] ${paperClasses}`}
       >
         {/* Inner thin gold-foil hairline frame (#C9A86A) */}
         <div className="pointer-events-none absolute inset-2.5 border border-[#C9A86A]/35" />
@@ -169,7 +175,7 @@ export function WishDetailOverlay({
             </button>
           )}
         </div>
-      </article>
+      </motion.article>
     </div>
   );
 }

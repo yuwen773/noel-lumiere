@@ -1,0 +1,47 @@
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 300-600;
+  font-display: swap;
+  src: url('./noto-serif-sc-normal-300-600.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 300-500;
+  font-display: swap;
+  src: url('./noto-sans-sc-normal-300-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Ma Shan Zheng';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./ma-shan-zheng-normal-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: italic;
+  font-weight: 300;
+  font-display: swap;
+  src: url('./cormorant-garamond-italic-300.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 300-500;
+  font-display: swap;
+  src: url('./cormorant-garamond-normal-300-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400-500;
+  font-display: swap;
+  src: url('./jetbrains-mono-normal-400-500.woff2') format('woff2');
+}

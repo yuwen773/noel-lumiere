@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { MousePointer2 } from 'lucide-react';
 import { BottomDock } from './components/BottomDock';
 import { ChristmasTreeScene, ChristmasTreeSceneHandle } from './components/ChristmasTreeScene';
-import { PosterStudioModal } from './components/PosterStudioModal';
+import { GestureGuideModal } from './components/GestureGuideModal';
 import { TopBar } from './components/TopBar';
 import { WishDetailOverlay } from './components/WishDetailOverlay';
 import { WishDrawer } from './components/WishDrawer';
@@ -16,24 +18,63 @@ import {
   MorphMode,
   WishCard,
 } from './types';
-import { HandGestureTracker } from './utils/handTracker';
+import type { HandGestureTracker } from './utils/handTracker';
 import { soundscape } from './utils/soundscape';
 
+const PosterStudioModal = lazy(() =>
+  import('./components/PosterStudioModal').then((module) => ({ default: module.PosterStudioModal })),
+);
+
 const MOOD_ORDER: MoodPreset[] = ['daiqing_moon', 'osmanthus_glow', 'cinnabar_snow'];
+const GESTURE_GUIDE_KEY = 'noel_lumiere_gesture_guide_seen_v1';
+
+function PosterStudioLoading({ open }: { open: boolean }) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060E0C]/80 p-4 backdrop-blur-[3px]">
+      <div
+        role="status"
+        aria-label="正在载入贺卡工作室"
+        className="w-full max-w-[900px] max-h-[94dvh] overflow-y-auto custom-scroll border border-[#C9A86A]/30 bg-[#0A1512] p-6 shadow-[0_24px_72px_rgba(0,0,0,0.7)] sm:p-7"
+      >
+        <div className="h-6 w-56 animate-pulse bg-[#1D3933]/70" />
+        <div className="mt-3 h-3 w-80 max-w-full animate-pulse bg-[#1D3933]/45" />
+        <div className="mt-7 grid grid-cols-1 gap-7 md:grid-cols-[310px_1fr]">
+          <div className="mx-auto aspect-[2/3] w-full max-w-[290px] animate-pulse border border-[#C9A86A]/20 bg-[#07100E]" />
+          <div className="space-y-4">
+            <div className="h-20 animate-pulse bg-[#12211F]" />
+            <div className="h-11 animate-pulse bg-[#12211F]" />
+            <div className="h-20 animate-pulse bg-[#12211F]" />
+            <div className="h-24 animate-pulse bg-[#12211F]" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
+  const reduceMotion = useReducedMotion();
   const [morphMode, setMorphMode] = useState<MorphMode>('tree');
-  const [autoRotate, setAutoRotate] = useState<boolean>(true);
-  const [settings, setSettings] = useState<AmbienceSettings>(loadSettings);
+  const [autoRotate, setAutoRotate] = useState<boolean>(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [settings, setSettings] = useState<AmbienceSettings>(() => {
+    const saved = loadSettings();
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? { ...saved, snowEnabled: false }
+      : saved;
+  });
   const [wishes, setWishes] = useState<WishCard[]>(loadWishes);
   const [activeWishId, setActiveWishId] = useState<string | null>(null);
   const [zenMode, setZenMode] = useState(false);
 
   const [wishDrawerOpen, setWishDrawerOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
+  const [posterEverOpened, setPosterEverOpened] = useState(false);
   const [posterSnapshot, setPosterSnapshot] = useState<string | null>(null);
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
+  const [gestureGuideOpen, setGestureGuideOpen] = useState(false);
   const [activeGesture, setActiveGesture] = useState<GestureType>('none');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -87,19 +128,20 @@ export default function App() {
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
       if (ev.key === 'Escape') {
-        if (posterOpen) setPosterOpen(false);
+        if (gestureGuideOpen) setGestureGuideOpen(false);
+        else if (posterOpen) setPosterOpen(false);
         else if (wishDrawerOpen) setWishDrawerOpen(false);
         else if (activeWishId) setActiveWishId(null);
         return;
       }
 
-      if (!isTyping && (ev.key === 'h' || ev.key === 'H')) {
+      if (!isTyping && !gestureGuideOpen && (ev.key === 'h' || ev.key === 'H')) {
         setZenMode((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [posterOpen, wishDrawerOpen, activeWishId]);
+  }, [posterOpen, wishDrawerOpen, activeWishId, gestureGuideOpen]);
 
   const handleChangeMorphMode = useCallback((nextMode: MorphMode) => {
     setMorphMode((prev) => {
@@ -193,6 +235,7 @@ export default function App() {
   const handleOpenPosterStudio = useCallback(() => {
     const snap = sceneRef.current?.captureSnapshot() ?? null;
     setPosterSnapshot(snap);
+    setPosterEverOpened(true);
     setPosterOpen(true);
   }, []);
 
@@ -220,13 +263,12 @@ export default function App() {
     [handleChangeMorphMode],
   );
 
-  const handleToggleCamera = useCallback(async () => {
-    if (cameraStatus === 'active' || cameraStatus === 'loading') {
-      trackerRef.current?.stop();
-      gestureRef.current = { gesture: 'none', handX: 0, handY: 0, detected: false };
-      setActiveGesture('none');
-      setCameraStatus('idle');
-      return;
+  const handleStartCamera = useCallback(async () => {
+    setGestureGuideOpen(false);
+    try {
+      localStorage.setItem(GESTURE_GUIDE_KEY, '1');
+    } catch {
+      // Storage can be unavailable in private browsing; the guide still works for this session.
     }
 
     setCameraStatus('loading');
@@ -239,48 +281,87 @@ export default function App() {
       return;
     }
 
-    if (!trackerRef.current) {
-      trackerRef.current = new HandGestureTracker();
+    try {
+      const { HandGestureTracker: Tracker } = await import('./utils/handTracker');
+      if (!trackerRef.current) {
+        trackerRef.current = new Tracker();
+      }
+
+      const ok = await trackerRef.current.start(videoEl, canvasEl, {
+        onTelemetry: (telemetry) => {
+          gestureRef.current = telemetry;
+        },
+        onStableGesture: handleStableGesture,
+        onError: (msg) => {
+          setCameraStatus('error');
+          showToast(msg, 4600);
+          window.setTimeout(() => setCameraStatus('idle'), 300);
+        },
+      });
+
+      if (ok) {
+        setCameraStatus('active');
+        showToast('手势识别已开启：握拳聚树 · 张掌星海 · 移掌旋转 · 捏合赏签', 4200);
+      }
+    } catch {
+      setCameraStatus('idle');
+      showToast('手势模块载入失败，您仍可拖动环视或使用底部控制栏。', 4600);
+    }
+  }, [handleStableGesture, showToast]);
+
+  const handleToggleCamera = useCallback(() => {
+    if (cameraStatus === 'active' || cameraStatus === 'loading') {
+      trackerRef.current?.stop();
+      gestureRef.current = { gesture: 'none', handX: 0, handY: 0, detected: false };
+      setActiveGesture('none');
+      setCameraStatus('idle');
+      return;
     }
 
-    const ok = await trackerRef.current.start(videoEl, canvasEl, {
-      onTelemetry: (telemetry) => {
-        gestureRef.current = telemetry;
-      },
-      onStableGesture: handleStableGesture,
-      onError: (msg) => {
-        setCameraStatus('error');
-        showToast(msg, 4600);
-        window.setTimeout(() => setCameraStatus('idle'), 300);
-      },
-    });
-
-    if (ok) {
-      setCameraStatus('active');
-      showToast('手势识别已开启：握拳聚树 · 张掌星海 · 移掌旋转 · 捏合赏签', 4200);
+    let guideSeen = false;
+    try {
+      guideSeen = localStorage.getItem(GESTURE_GUIDE_KEY) === '1';
+    } catch {
+      guideSeen = false;
     }
-  }, [cameraStatus, handleStableGesture, showToast]);
+
+    if (guideSeen) {
+      void handleStartCamera();
+    } else {
+      setGestureGuideOpen(true);
+    }
+  }, [cameraStatus, handleStartCamera]);
 
   const handleWebglError = useCallback(() => {
     setWebglFailed(true);
   }, []);
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-gradient-to-b from-[#12211F] to-[#0A1512] text-[#F4F1EA]">
+    <main className="relative w-screen h-[100dvh] min-h-[100dvh] overflow-hidden bg-gradient-to-b from-[#12211F] to-[#0A1512] text-[#F4F1EA]">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10 stage-vignette" />
+
       {/* Full-Viewport 3D Daiqing Snow Night Stage */}
       {!webglFailed ? (
-        <ChristmasTreeScene
-          ref={sceneRef}
-          morphMode={morphMode}
-          mood={settings.mood}
-          snowEnabled={settings.snowEnabled}
-          autoRotate={autoRotate}
-          wishes={wishes}
-          activeWishId={activeWishId}
-          gestureRef={gestureRef}
-          onSelectWish={handleSelectWish}
-          onWebglError={handleWebglError}
-        />
+        <motion.div
+          className="absolute inset-0"
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: reduceMotion ? 0 : 1.1, ease: 'easeOut' }}
+        >
+          <ChristmasTreeScene
+            ref={sceneRef}
+            morphMode={morphMode}
+            mood={settings.mood}
+            snowEnabled={settings.snowEnabled}
+            autoRotate={autoRotate}
+            reducedMotion={Boolean(reduceMotion)}
+            wishes={wishes}
+            activeWishId={activeWishId}
+            gestureRef={gestureRef}
+            onSelectWish={handleSelectWish}
+            onWebglError={handleWebglError}
+          />
+        </motion.div>
       ) : (
         <div className="fixed inset-0 flex flex-col items-center justify-center p-8 text-center">
           <p className="font-calligraphy text-5xl text-[#F4F1EA] tracking-[0.2em]">金榜题名</p>
@@ -305,12 +386,26 @@ export default function App() {
       />
 
       {/* Subtle Toast Feedback positioned above Bottom Dock */}
-      {toastMessage && (
-        <div
-          role="status"
-          className="fixed left-1/2 bottom-[118px] -translate-x-1/2 z-30 px-4 py-2 bg-[#0A1512]/[0.92] border border-[#C9A86A]/45 text-xs font-serif-cn tracking-[0.1em] text-[#F4F1EA] shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap"
-        >
-          {toastMessage}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            role="status"
+            initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2 }}
+            className="fixed left-1/2 bottom-[118px] z-30 px-4 py-2 bg-[#0A1512]/95 border border-[#C9A86A]/45 text-xs font-serif-cn tracking-[0.1em] text-[#F4F1EA] shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap max-w-[calc(100vw-2rem)] text-center"
+            style={{ x: '-50%' }}
+          >
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {!zenMode && !activeWishId && !wishDrawerOpen && !posterOpen && !gestureGuideOpen && (
+        <div className="hidden lg:flex fixed left-8 bottom-8 z-20 items-center gap-2 text-[11px] font-serif-cn tracking-[0.12em] text-[#A6B4CC]/80 pointer-events-none">
+          <MousePointer2 className="w-3.5 h-3.5 text-[#C9A86A]/70" strokeWidth={1.5} />
+          <span>拖动环视 · 滚轮缩放</span>
         </div>
       )}
 
@@ -362,6 +457,13 @@ export default function App() {
         onDeleteWish={handleDeleteWish}
       />
 
+      {/* First-run camera permission and gesture guide */}
+      <GestureGuideModal
+        open={gestureGuideOpen}
+        onClose={() => setGestureGuideOpen(false)}
+        onStart={() => void handleStartCamera()}
+      />
+
       {/* Compose & Hang New Vertical Xuan-Paper Wish Slip */}
       <WishDrawer
         open={wishDrawerOpen}
@@ -369,13 +471,17 @@ export default function App() {
         onAddWish={handleAddWish}
       />
 
-      {/* Oriental Vertical Christmas Poster Studio */}
-      <PosterStudioModal
-        open={posterOpen}
-        snapshotDataUrl={posterSnapshot}
-        onRecapture={handleRecapturePoster}
-        onClose={() => setPosterOpen(false)}
-      />
+      {/* Oriental Vertical Christmas Poster Studio, loaded on first use */}
+      {posterEverOpened && (
+        <Suspense fallback={<PosterStudioLoading open={posterOpen} />}>
+          <PosterStudioModal
+            open={posterOpen}
+            snapshotDataUrl={posterSnapshot}
+            onRecapture={handleRecapturePoster}
+            onClose={() => setPosterOpen(false)}
+          />
+        </Suspense>
+      )}
     </main>
   );
 }

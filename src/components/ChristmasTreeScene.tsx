@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { CopyShader } from 'three/addons/shaders/CopyShader.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { MOOD_CONFIGS } from '../data/defaults';
 import {
@@ -34,6 +37,7 @@ interface ChristmasTreeSceneProps {
   mood: MoodPreset;
   snowEnabled: boolean;
   autoRotate: boolean;
+  reducedMotion: boolean;
   wishes: WishCard[];
   activeWishId: string | null;
   gestureRef: React.MutableRefObject<GestureTelemetry>;
@@ -76,6 +80,35 @@ interface BranchSpec {
   end: THREE.Vector3;
   tier: number;
   angle: number;
+}
+
+const READABLE_TEXT_LAYER = 2;
+
+// Draw paper textures after bloom so snow and light flares never wash out the writing.
+// The composer's depth buffer is preserved, keeping slips correctly occluded by branches.
+class ReadableTextPass extends Pass {
+  constructor(private readonly scene: THREE.Scene, private readonly camera: THREE.Camera) {
+    super();
+    this.needsSwap = false;
+  }
+
+  render(
+    renderer: THREE.WebGLRenderer,
+    _writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+  ) {
+    const previousMask = this.camera.layers.mask;
+    const previousAutoClear = renderer.autoClear;
+    const previousBackground = this.scene.background;
+    this.camera.layers.set(READABLE_TEXT_LAYER);
+    this.scene.background = null;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(readBuffer);
+    renderer.render(this.scene, this.camera);
+    this.scene.background = previousBackground;
+    this.camera.layers.mask = previousMask;
+    renderer.autoClear = previousAutoClear;
+  }
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -322,6 +355,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
       mood,
       snowEnabled,
       autoRotate,
+      reducedMotion,
       wishes,
       activeWishId,
       gestureRef,
@@ -336,6 +370,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
     const moodRef = useRef<MoodPreset>(mood);
     const snowEnabledRef = useRef<boolean>(snowEnabled);
     const autoRotateRef = useRef<boolean>(autoRotate);
+    const reducedMotionRef = useRef<boolean>(reducedMotion);
     const activeWishIdRef = useRef<string | null>(activeWishId);
     const onSelectWishRef = useRef(onSelectWish);
     const wishesRef = useRef<WishCard[]>(wishes);
@@ -344,6 +379,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
     moodRef.current = mood;
     snowEnabledRef.current = snowEnabled;
     autoRotateRef.current = autoRotate;
+    reducedMotionRef.current = reducedMotion;
     activeWishIdRef.current = activeWishId;
     onSelectWishRef.current = onSelectWish;
     wishesRef.current = wishes;
@@ -413,7 +449,8 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
 
       // Camera & OrbitControls
       const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 140);
-      const defaultCamPos = new THREE.Vector3(0, 4.15, 11.4);
+      const homeDistanceForAspect = (aspect: number) => (aspect < 0.65 ? 17.2 : aspect < 0.95 ? 14.2 : 11.4);
+      const defaultCamPos = new THREE.Vector3(0, 4.15, homeDistanceForAspect(width / height));
       const defaultTarget = new THREE.Vector3(0, 3.65, 0);
       camera.position.copy(defaultCamPos);
 
@@ -423,7 +460,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
       controls.dampingFactor = 0.055;
       controls.enablePan = false;
       controls.minDistance = 4.4;
-      controls.maxDistance = 18.5;
+      controls.maxDistance = 22;
       controls.minPolarAngle = 0.25;
       controls.maxPolarAngle = Math.PI * 0.495;
       controls.update();
@@ -436,6 +473,8 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
         composer.addPass(new RenderPass(scene, camera));
         bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.55, 0.35, 0.85);
         composer.addPass(bloomPass);
+        composer.addPass(new ReadableTextPass(scene, camera));
+        composer.addPass(new ShaderPass(CopyShader));
       }
 
       // 1. Rich Daiqing Ink-Wash Sky Dome (#12211F -> #0A1512 with watercolor clouds)
@@ -1100,6 +1139,10 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
       starGroup.position.copy(starTreePos);
       treeRoot.add(starGroup);
 
+      scene.traverse((object) => {
+        if (object instanceof THREE.Light) object.layers.enable(READABLE_TEXT_LAYER);
+      });
+
       // =========================================================================
       // H. CENTERPIECE IMPERIAL SCROLL ("金榜题名" — POSITION & SIZE UNCHANGED!)
       // =========================================================================
@@ -1107,6 +1150,9 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
       let scrollTexture = createImperialScrollTexture(maxAnisotropy);
       const scrollPlaneMat = new THREE.MeshStandardMaterial({
         map: scrollTexture,
+        emissive: 0xffffff,
+        emissiveMap: scrollTexture,
+        emissiveIntensity: 0.12,
         roughness: 0.92,
         metalness: 0.02,
         envMapIntensity: 0.2,
@@ -1117,7 +1163,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
       const scrollPlaneGeo = new THREE.PlaneGeometry(scrollW, scrollH);
       const scrollPlaneMesh = new THREE.Mesh(scrollPlaneGeo, scrollPlaneMat);
       scrollPlaneMesh.userData.wishId = IMPERIAL_SCROLL_ID;
-      scrollPlaneMesh.layers.enable(1);
+      scrollPlaneMesh.layers.set(READABLE_TEXT_LAYER);
       scrollGroup.add(scrollPlaneMesh);
 
       const ebonyMat = new THREE.MeshStandardMaterial({
@@ -1214,6 +1260,9 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
           const tex = createWishSlipTexture(wish, maxAnisotropy);
           const mat = new THREE.MeshStandardMaterial({
             map: tex,
+            emissive: 0xffffff,
+            emissiveMap: tex,
+            emissiveIntensity: 0.12,
             roughness: 0.92,
             metalness: 0.02,
             envMapIntensity: 0.18,
@@ -1221,7 +1270,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
           });
           const plane = new THREE.Mesh(slipGeo, mat);
           plane.userData.wishId = wish.id;
-          plane.layers.enable(1);
+          plane.layers.set(READABLE_TEXT_LAYER);
 
           const topBar = new THREE.Mesh(slipBarGeo, matteGoldMat);
           topBar.position.y = slipH / 2 + 0.01;
@@ -1356,7 +1405,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
       // RAYCASTING & CAMERA FOCUS CHOREOGRAPHY
       // =========================================================================
       const raycaster = new THREE.Raycaster();
-      raycaster.layers.set(1);
+      raycaster.layers.set(READABLE_TEXT_LAYER);
       const pointer = new THREE.Vector2();
       let lastHoverRaycast = 0;
       let pointerDownX = 0;
@@ -1452,13 +1501,19 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
 
       let prevActiveWishId: string | null = null;
 
+      const renderScene = () => {
+        if (isSoftwareGl || !composer) {
+          camera.layers.enable(READABLE_TEXT_LAYER);
+          renderer.render(scene, camera);
+          camera.layers.disable(READABLE_TEXT_LAYER);
+        } else {
+          composer.render();
+        }
+      };
+
       const captureSnapshot = (): string | null => {
         try {
-          if (isSoftwareGl || !composer) {
-            renderer.render(scene, camera);
-          } else {
-            composer.render();
-          }
+          renderScene();
           return renderer.domElement.toDataURL('image/png');
         } catch {
           return null;
@@ -1494,6 +1549,14 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
         camera.aspect = w / h;
+        const nextHomeZ = homeDistanceForAspect(camera.aspect);
+        if (Math.abs(defaultCamPos.z - nextHomeZ) > 0.01) {
+          const distanceDelta = nextHomeZ - defaultCamPos.z;
+          defaultCamPos.z = nextHomeZ;
+          if (!focusCameraActive && !activeWishIdRef.current) {
+            camera.position.z += distanceDelta;
+          }
+        }
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
         if (composer) composer.setSize(w, h);
@@ -1540,7 +1603,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
         const now = performance.now();
         const delta = Math.min(0.08, (now - lastTime) / 1000);
         lastTime = now;
-        elapsed += delta;
+        elapsed += reducedMotionRef.current ? 0 : delta;
 
         const currActive = activeWishIdRef.current;
         if (currActive !== prevActiveWishId) {
@@ -1585,7 +1648,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
         );
 
         const g = gestureRef.current;
-        let targetSpin = currActive || !autoRotateRef.current ? 0.0 : 0.085;
+        let targetSpin = currActive || !autoRotateRef.current || reducedMotionRef.current ? 0.0 : 0.085;
         if (g.detected && !currActive) {
           targetSpin = g.handX * 1.45;
         }
@@ -1753,11 +1816,7 @@ export const ChristmasTreeScene = forwardRef<ChristmasTreeSceneHandle, Christmas
 
         controls.update();
 
-        if (isSoftwareGl || !composer) {
-          renderer.render(scene, camera);
-        } else {
-          composer.render();
-        }
+        renderScene();
 
         if (isSoftwareGl) {
           afterDraw(tick);
